@@ -22,6 +22,13 @@ import db
 
 UA = {"User-Agent": "Rewind/0.1 (local personal tracker)"}
 TIMEOUT = 15
+
+# --------------------------------------------------------------------------
+# SteamGridDB (optional - add your free API key in settings)
+# --------------------------------------------------------------------------
+STEAMGRIDDB_URL = "https://www.steamgriddb.com/api/v2"
+STEAMGRIDDB_SEARCH = f"{STEAMGRIDDB_URL}/search/autocomplete/{{name}}"
+STEAMGRIDDB_COVER = f"{STEAMGRIDDB_URL}/grids/game/{{game_id}}"
 SPOTIFY_REDIRECT_PORT = 8898
 SPOTIFY_REDIRECT_URI = f"http://127.0.0.1:{SPOTIFY_REDIRECT_PORT}/callback"
 
@@ -766,6 +773,97 @@ def delete_covers(exe_name: str) -> None:
     c.commit()
 
 
+def reset_covers_cache() -> dict:
+    """Delete the auto-fetched games covers cache and re-queue missing covers.
+
+    Removes all .jpg and .none markers from the covers directory (preserving
+    .custom-*.jpg user-picked covers), clears pending fetch_cover queue items,
+    and re-queues games that are missing covers.
+
+    Returns a summary dict with counts.
+    """
+    c = db.conn()
+    covers_dir = db.covers_dir()
+    if not covers_dir.exists():
+        return {"deleted_jpg": 0, "deleted_none": 0, "requeued": 0}
+
+    # Collect custom file names to preserve (any file with ".custom-" in the name)
+    custom_names = set()
+    for f in covers_dir.glob("*.custom-*.jpg"):
+        custom_names.add(f.name)
+
+    deleted_jpg = 0
+    deleted_none = 0
+
+    # Delete auto-fetched covers and .none markers; preserve .custom-*.jpg
+    for f in list(covers_dir.iterdir()):
+        if not f.is_file():
+            continue
+        name = f.name
+
+        # Delete .none markers
+        if name.endswith(".none"):
+            f.unlink(missing_ok=True)
+            deleted_none += 1
+            continue
+
+        # Delete .jpg files that are NOT custom covers
+        if name.endswith(".jpg") and ".custom-" not in name:
+            # This is an auto-fetched cover; skip if somehow it's a custom we missed
+            if name not in custom_names:
+                f.unlink(missing_ok=True)
+                deleted_jpg += 1
+
+    # Clear pending fetch_cover queue items
+    c.execute("DELETE FROM offline_queue WHERE task_type = 'fetch_cover'")
+    c.commit()
+
+    # Re-queue missing covers
+    requeued = queue_missing_covers(limit=100)
+
+    return {"deleted_jpg": deleted_jpg, "deleted_none": deleted_none, "requeued": requeued}
+
+
+def search_steamgriddb(name: str, api_key: str | None = None) -> list[dict] | None:
+    """Search SteamGridDB for a game. Returns list of matches or None on error."""
+    if api_key is None:
+        return None
+    headers = {"Authorization": f"Bearer {api_key}"}
+    url = STEAMGRIDDB_SEARCH.format(name=name)
+    try:
+        r = _request("GET", url, headers=headers)
+        data = r.json().get("data") or []
+        # SteamGridDB v2 returns a list of matching games; pick the first verified Steam match
+        for item in data:
+            if item.get("types") and "steam" in item["types"]:
+                return [item]
+        return data[:1] or None
+    except (OfflineError, ApiError):
+        return None
+
+
+def steamgriddb_cover(game_id: int, api_key: str) -> str | None:
+    """Fetch the grid/covers for a SteamGridDB game ID. Returns image URL or None."""
+    headers = {"Authorization": f"Bearer {api_key}"}
+    url = STEAMGRIDDB_COVER.format(game_id=game_id)
+    try:
+        r = _request("GET", url, headers=headers)
+        data = r.json().get("data") or []
+        # Return the first grid image found; look for style="grid" or highest score
+        # Grid items have: url, thumb, style, score, width, height
+        for item in data:
+            if item.get("style") == "grid":
+                return item.get("url")
+            if item.get("style") == "white_logo":
+                return item.get("url")
+        # Fall back to any item with a url
+        if data:
+            return data[0].get("url")
+        return None
+    except (OfflineError, ApiError):
+        return None
+
+
 def _save_image(url: str, dest) -> bool:
     r = _request("GET", url, stream=True)
     if r.status_code != 200 or "image" not in r.headers.get("Content-Type", ""):
@@ -829,6 +927,29 @@ def fetch_cover(exe_name: str, force: bool = False) -> str:
         return "none"                                   # Steam error: nothing saved, retried later
     if saved:
         return "saved"
+    # Steam didn't find anything - try SteamGridDB if API key is configured
+    sg_key = db.get_setting("steamgriddb_api_key", "")
+    if sg_key:
+        try:
+            # Search SteamGridDB for the game by name
+            sg_results = search_steamgriddb(game["display_name"], sg_key)
+            if sg_results:
+                # Find the best match and get a cover
+                for sg_item in sg_results:
+                    game_id = sg_item.get("id")
+                    if game_id:
+                        # Fetch cover for this game_id
+                        cover_url = steamgriddb_cover(int(game_id), sg_key)
+                        if cover_url:
+                            # Save the cover image
+                            if _save_image(cover_url, target):
+                                return "saved"
+                            break
+            # If we got here, SteamGridDB didn't yield a savable image
+            return "none"
+        except (OfflineError, ApiError, Exception):
+            # SteamGridDB error - just leave it, retry later
+            return "none"
     # nothing found and nothing inconclusive to remember: leave no marker at all
     return "none"
 

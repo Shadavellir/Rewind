@@ -158,6 +158,11 @@ export default function SettingsTab() {
             <p className="text-[13px] text-mute">Get a free key at themoviedb.org → Settings → API.</p>
           </ApiCard>
         )}
+        <ApiCard title="SteamGridDB">
+          <SecretField label="API key" initial={s.steamgriddb_api_key ?? ""} placeholder="Paste your free SteamGridDB key"
+            onSave={(v) => saveSettings({ steamgriddb_api_key: v })} />
+          <p className="text-[13px] text-mute">Get a free key at <a href="https://steamgriddb.com" target="_blank" rel="noopener">steamgriddb.com</a> → Register → API keys.</p>
+        </ApiCard>
         {on("track_spotify") && (
           <ApiCard title="Spotify">
             <SecretField label="Client ID" initial={s.spotify_client_id ?? ""} onSave={(v) => saveSettings({ spotify_client_id: v })} />
@@ -196,6 +201,9 @@ export default function SettingsTab() {
           </div></Row>
         <Row title="Import" desc="Pick a .db or .json file, then merge it into your data or replace your data with it."><button className="btn-soft" onClick={() => setImportOpen(true)}><Icon name="upload" size={16} />Import data…</button></Row>
         <Row title="Delete all data" desc="Permanently removes your watchlist, games, sessions and Spotify history from this PC."><button className="btn-danger" onClick={() => setDeleteOpen(true)}><Icon name="trash" size={16} />Delete data…</button></Row>
+        <Row title="Games covers cache" desc="Clears the cached cover art; SteamGridDB re-fetches on next lookup">
+          <button className="btn-soft" onClick={() => rpc("reset_covers_cache").then(() => afterChange(""))}><Icon name="redo" size={16} />Reset covers</button>
+        </Row>
         {result && <p className="px-5 py-3 text-[13px] text-good" role="status">{result}</p>}
       </Section>
 

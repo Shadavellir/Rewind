@@ -1093,6 +1093,11 @@ def delete_all_data(p):
     return res
 
 
+def reset_covers_cache(_p):
+    """Public handler: delete the games covers cache and re-queue missing looks."""
+    return integrations.reset_covers_cache()
+
+
 METHODS = {
     name: fn for name, fn in globals().items()
     if callable(fn) and not name.startswith("_") and name not in

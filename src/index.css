@@ -1,0 +1,117 @@
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/figtree";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Light - neutral zinc monochrome */
+:root {
+  --bg: 244 244 245;
+  --surface: 255 255 255;
+  --raised: 228 228 231;
+  --line: 212 212 216;
+  --ink: 24 24 27;
+  --mute: 113 113 122;
+  --brand: 24 24 27;
+  --watch: 63 63 70;
+  --game: 82 82 91;
+  --call: 113 113 122;
+  --music: 161 161 170;
+  --good: 22 163 74;
+  --bad: 220 38 38;
+  --hm-empty: #E4E4E7;
+  --hm-1: #D4D4D8;
+  --hm-2: #A1A1AA;
+  --hm-3: #52525B;
+  --hm-4: #18181B;
+  color-scheme: light;
+}
+/* Dark - neutral monochrome on #111113 */
+.dark {
+  --bg: 17 17 19;
+  --surface: 22 22 24;
+  --raised: 30 30 33;
+  --line: 52 52 57;
+  --ink: 244 244 245;
+  --mute: 161 161 170;
+  --brand: 244 244 245;
+  --watch: 161 161 170;
+  --game: 212 212 216;
+  --call: 113 113 122;
+  --music: 228 228 231;
+  --good: 74 222 128;
+  --bad: 248 113 113;
+  --hm-empty: #1E1E21;
+  --hm-1: #343439;
+  --hm-2: #52525B;
+  --hm-3: #71717A;
+  --hm-4: #A1A1AA;
+  color-scheme: dark;
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-bg font-sans text-ink antialiased;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+h1, h2, h3, .font-display { font-family: "Bricolage Grotesque Variable", "Segoe UI", sans-serif; letter-spacing: -0.015em; }
+
+img { -webkit-user-drag: none; user-select: none; }
+
+/* Scrollbars that don't shout */
+* { scrollbar-width: thin; scrollbar-color: rgb(var(--line)) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgb(var(--line)); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+
+:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 font-medium transition duration-150
+           motion-safe:hover:scale-[1.03] motion-safe:active:scale-[0.98]
+           disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:scale-100;
+  }
+  .btn-primary { @apply btn bg-brand text-white; }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.15); }
+  .dark .btn-primary { @apply text-[#111113]; }
+  .dark .btn-primary:hover:not(:disabled) { filter: brightness(0.88); }
+  .btn-soft { @apply btn bg-raised text-ink hover:bg-line/70; }
+  .btn-danger { @apply btn bg-bad/15 text-bad hover:bg-bad/25; }
+  .btn-ghost { @apply btn text-mute hover:bg-raised hover:text-ink; }
+  .field {
+    @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-ink placeholder:text-mute/70
+           focus:border-brand focus:outline-none disabled:opacity-50;
+  }
+  .panel { @apply rounded-xl border border-line bg-surface; }
+  .label { @apply mb-1 block text-[13px] font-medium text-mute; }
+}
+
+/* Collapsible sidebar: the panel always stays `position: fixed` so it never
+   enters/leaves the flex flow and can never push the page content. It slides
+   in/out via `transform` (translate-x) at 300ms — same speed appear and
+   disappear. When pinned, `main` gets `pl-[228px]` so content shifts right;
+   when peeking (hover) it overlays without touching the page layout. */
+.sidebar-panel {
+  transition: transform 300ms ease-in-out, visibility 0s 300ms;
+}
+.sidebar-panel[data-expanded] { visibility: visible; transition: transform 300ms ease-in-out; }
+.sidebar-panel[data-collapsed] { visibility: hidden; transition: transform 300ms ease-in-out, visibility 0s 300ms; }
+/* A hover-peeked sidebar floats over the content instead of pushing it. It
+   enters and exits via the same transform transition. */
+.sidebar-panel[data-floating] {
+  transition: transform 300ms ease-in-out;
+  box-shadow: 14px 0 34px -12px rgba(0, 0, 0, 0.45);
+}
+/* .dark .sidebar-panel[data-floating] {
+  box-shadow: 14px 0 34px -12px rgba(0, 0, 0, 0.7);
+} */
+/* @keyframes sidebar-peek-in {
+  from { opacity: 0.35; transform: translateX(-12px); }
+  to { opacity: 1; transform: translateX(0); }
+} */
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

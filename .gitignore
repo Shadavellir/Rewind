@@ -1,0 +1,9 @@
+node_modules/
+*.exe
+*.msi
+*.dll
+*.png
+*.ico
+*.pdb
+target/
+*.rswin

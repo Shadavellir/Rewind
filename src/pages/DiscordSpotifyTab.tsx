@@ -19,7 +19,7 @@ interface SpotifyStats {
 
 function Tile({ label, value, color }: { label: string; value: string; color: string }) {
   return (
-    <div className="panel px-4 py-3 transition duration-200 motion-safe:hover:scale-[1.03] hover:shadow-lg">
+    <div className="panel px-4 py-3">
       <div className="text-[13px] text-mute">{label}</div>
       <div className="mt-1 font-display text-[26px] font-bold leading-none" style={{ color: `rgb(var(${color}))` }}>{value}</div>
     </div>

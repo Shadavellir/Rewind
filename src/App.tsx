@@ -170,7 +170,9 @@ export default function App() {
         <Sidebar tab={tab} onTab={setTab} status={status}
           pinned={!collapsed} floating={collapsed && peeking}
           onLogo={() => setCollapsed((c) => !c)} />
-        <main className={`min-w-0 flex-1 overflow-y-auto px-8 py-7 ${!collapsed ? "pl-[260px]" : ""}`}>
+        {/* The transition stays on in both states, so pinning and unpinning both animate.
+            Hover-peeking doesn't change the padding, so it never moves the content. */}
+        <main className={`min-w-0 flex-1 overflow-y-auto py-7 pr-8 transition-[padding-left] duration-300 ${collapsed ? "pl-8" : "pl-[260px]"}`}>
           {workerDown && (
             <div role="alert" className="mb-5 rounded-xl border border-bad/40 bg-bad/10 px-4 py-3 text-bad">
               The background tracker stopped and couldn't restart. Close Rewind from the tray and open it again. If this keeps happening, reinstall the app.

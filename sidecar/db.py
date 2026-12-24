@@ -226,6 +226,7 @@ def default_settings() -> dict[str, str]:
         "track_spotify": "0",
         "track_now_playing": "1",
         "enable_tmdb": "0",
+        "enable_steamgriddb": "1",
         "afk_enabled": "1",
         "afk_timeout_minutes": "10",
         "auto_daily_backup": "1",
@@ -236,6 +237,7 @@ def default_settings() -> dict[str, str]:
 # Keys the UI may write. Internal keys (tokens, pause) are managed by the worker.
 UI_SETTING_KEYS = set(default_settings()) | {
     "tmdb_api_key", "spotify_client_id",
+    "steamgriddb_api_key", "enable_steamgriddb",
 }
 
 

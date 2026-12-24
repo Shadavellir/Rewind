@@ -927,9 +927,9 @@ def fetch_cover(exe_name: str, force: bool = False) -> str:
         return "none"                                   # Steam error: nothing saved, retried later
     if saved:
         return "saved"
-    # Steam didn't find anything - try SteamGridDB if API key is configured
+    # Steam didn't find anything - try SteamGridDB if enabled and an API key is set
     sg_key = db.get_setting("steamgriddb_api_key", "")
-    if sg_key:
+    if db.get_bool("enable_steamgriddb") and sg_key:
         try:
             # Search SteamGridDB for the game by name
             sg_results = search_steamgriddb(game["display_name"], sg_key)

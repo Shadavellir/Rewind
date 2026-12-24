@@ -285,14 +285,18 @@ export default function GamesTab() {
                 {g.has_custom_cover && (
                   <span className="absolute bottom-2 left-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-medium text-white">Your picture</span>
                 )}
-                <button aria-label={`Change picture for ${g.display_name}`} title="Change picture" onClick={() => pickCover(g)}
-                  className="absolute top-2 right-2 rounded-full bg-black/70 p-1.5 text-white opacity-0 transition motion-safe:hover:scale-110 hover:bg-black/85 focus:opacity-100 group-hover:opacity-100">
-                  <Icon name="image" size={14} />
-                </button>
-                <button aria-label={`Refresh cover for ${g.display_name}`} title="Refresh cover" onClick={() => refreshGame(g)}
-                  className="absolute top-2 right-8 rounded-full bg-black/70 p-1.5 text-white opacity-0 transition motion-safe:hover:scale-110 hover:bg-black/85 focus:opacity-100 group-hover:opacity-100">
-                  <Icon name="refresh" size={12} strokeWidth={2} />
-                </button>
+                <div className="absolute top-2 right-2 flex gap-2">
+                  <button aria-label={`Refresh cover for ${g.display_name}`} title="Refresh cover"
+                    onClick={(e) => { if (e.detail > 0) e.currentTarget.blur(); void refreshGame(g); }}
+                    className="flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition motion-safe:hover:scale-110 hover:bg-black/85 focus-visible:opacity-100 group-hover:opacity-100">
+                    <Icon name="refresh" size={14} strokeWidth={2} />
+                  </button>
+                  <button aria-label={`Change picture for ${g.display_name}`} title="Change picture"
+                    onClick={(e) => { if (e.detail > 0) e.currentTarget.blur(); void pickCover(g); }}
+                    className="flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition motion-safe:hover:scale-110 hover:bg-black/85 focus-visible:opacity-100 group-hover:opacity-100">
+                    <Icon name="image" size={14} />
+                  </button>
+                </div>
               </div>
               <div className="flex flex-1 flex-col gap-3 p-4">
                 <div className="flex items-start justify-between gap-2">

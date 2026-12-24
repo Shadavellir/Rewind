@@ -10,6 +10,8 @@ import HiddenGamesModal from "../components/HiddenGamesModal";
 import ImportModal from "../components/ImportModal";
 import { Icon, PageHeader, Segmented, Toggle, useInterval } from "../components/ui";
 
+const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <section className="panel mb-5">
@@ -31,6 +33,84 @@ function Row({ title, desc, children, indent, dim }: { title: string; desc?: str
   );
 }
 
+/** Height + opacity reveal. Hidden content also leaves the tab order. */
+function Reveal({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <div className="grid motion-reduce:!transition-none"
+      style={{ gridTemplateRows: open ? "1fr" : "0fr", transition: `grid-template-rows 320ms ${EASE}` }}>
+      <div className="min-h-0 overflow-hidden motion-reduce:!transition-none"
+        style={{
+          opacity: open ? 1 : 0,
+          visibility: open ? "visible" : "hidden",
+          transition: open
+            ? "opacity 200ms linear 120ms, visibility 0s"
+            : "opacity 200ms linear, visibility 0s linear 320ms",
+        }}>
+        <div className="flex flex-col gap-3 py-4 pl-12 pr-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const { toast } = useApp();
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
+
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(value); setCopied(true); }
+    catch { toast("Couldn't copy to the clipboard", "error"); }
+  };
+
+  const layer = "col-start-1 row-start-1 transition-all duration-300 motion-reduce:transition-none";
+  return (
+    <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-mute hover:bg-raised disabled:opacity-40" onClick={copy} disabled={!value}
+      aria-label={copied ? `${label} copied` : `Copy ${label}`} title={copied ? "Copied" : "Copy"}>
+      <span className="grid">
+        <svg className={`${layer} ${copied ? "scale-50 opacity-0" : "scale-100 opacity-100"}`} width="16" height="16" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="9" y="9" width="12" height="12" rx="2" />
+          <path d="M5 15a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2" />
+        </svg>
+        <svg className={`${layer} ${copied ? "scale-100 opacity-100" : "scale-50 opacity-0"}`} width="16" height="16" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      </span>
+    </button>
+  );
+}
+
+const CODE = "rounded bg-raised px-1.5 py-0.5 font-mono";
+
+function CodeLink({ href, children }: { href: string; children: ReactNode }) {
+  return <a href={href} target="_blank" rel="noopener" className="hover:underline"><code className={CODE}>{children}</code></a>;
+}
+
+// Copy-icon cursor: a dark outline under a white stroke, so it shows on both themes.
+const COPY_SHAPE = "<rect x='9' y='9' width='12' height='12' rx='2'/><path d='M5 15a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2'/>";
+const COPY_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'><g stroke='black' stroke-width='4'>${COPY_SHAPE}</g><g stroke='white' stroke-width='2'>${COPY_SHAPE}</g></svg>`,
+)}") 11 11, copy`;
+
+function CopyText({ value }: { value: string }) {
+  const { toast } = useApp();
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(value); toast("Copied", "success"); }
+    catch { toast("Couldn't copy to the clipboard", "error"); }
+  };
+  return (
+    <button type="button" onClick={copy} aria-label={`Copy ${value}`} style={{ cursor: COPY_CURSOR }}>
+      <code className={CODE}>{value}</code>
+    </button>
+  );
+}
+
 function SecretField({ label, initial, onSave, extra, placeholder }: {
   label: string; initial: string; onSave: (v: string) => Promise<void>; placeholder?: string; extra?: (value: string) => ReactNode;
 }) {
@@ -41,8 +121,11 @@ function SecretField({ label, initial, onSave, extra, placeholder }: {
     <div>
       <label className="label">{label}</label>
       <div className="flex gap-2">
-        <input type={show ? "text" : "password"} className="field" autoComplete="off" spellCheck={false} placeholder={placeholder}
+        <div className="relative min-w-0 flex-1">
+          <input type={show ? "text" : "password"} className="field w-full !pr-11" autoComplete="off" spellCheck={false} placeholder={placeholder}
           value={v} onChange={(e) => setV(e.target.value)} aria-label={label} />
+          <CopyButton value={v.trim()} label={label} />
+        </div>
         <button className="btn-ghost" onClick={() => setShow(!show)}>{show ? "Hide" : "Show"}</button>
         <button className="btn-soft" disabled={v.trim() === initial} onClick={() => onSave(v.trim())}>Save</button>
         {extra?.(v.trim())}
@@ -51,14 +134,12 @@ function SecretField({ label, initial, onSave, extra, placeholder }: {
   );
 }
 
-function ApiCard({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="bg-raised/40 px-5 py-4"><div className="mb-2 font-semibold">{title}</div><div className="flex flex-col gap-3">{children}</div></div>;
-}
-
 export default function SettingsTab() {
   const { settings: s, saveSettings, toast } = useApp();
   const on = (k: string) => s[k] === "1";
   const set = (k: string) => (v: boolean) => saveSettings({ [k]: v ? "1" : "0" });
+  // On unless explicitly turned off, so existing users keep their covers.
+  const steamGridOn = s.enable_steamgriddb !== "0";
 
   const [autostart, setAutostart] = useState(on("autostart_enabled"));
   const [device, setDevice] = useState(s.device_name ?? "");
@@ -118,12 +199,15 @@ export default function SettingsTab() {
       <PageHeader title="Settings" />
 
       <Section title="Tracking modules" hint="Turn off anything you don't want Rewind to watch.">
+        <Row title="Device name" desc="Labels your sessions so data from several PCs can be merged.">
+          <div className="flex gap-2">
+            <input className="field w-56" aria-label="Device name" value={device} onChange={(e) => setDevice(e.target.value)} onKeyDown={(e) => e.key === "Enter" && device.trim() && saveSettings({ device_name: device.trim() })} />
+            <button className="btn-soft" disabled={!device.trim() || device.trim() === s.device_name} onClick={() => saveSettings({ device_name: device.trim() })}>Save</button>
+          </div></Row>
         <Row title="Game detection" desc="Spots game .exe files while they run."><Toggle label="Game detection" checked={on("track_games")} onChange={set("track_games")} /></Row>
         <Row title="Discord client uptime" desc="How long Discord stays open."><Toggle label="Discord client uptime" checked={on("track_discord_client")} onChange={set("track_discord_client")} /></Row>
         <Row title="Discord voice calls" desc="Server voice channels and DM or group calls."><Toggle label="Discord voice calls" checked={on("track_discord_calls")} onChange={set("track_discord_calls")} /></Row>
-        <Row title="Spotify history" desc="Checks your recently played tracks every 30 minutes."><Toggle label="Spotify history" checked={on("track_spotify")} onChange={set("track_spotify")} /></Row>
         <Row title="Live now playing" desc="Shows the song Spotify is playing on this PC in the sidebar."><Toggle label="Live now playing" checked={on("track_now_playing")} onChange={set("track_now_playing")} /></Row>
-        <Row title="TMDB movies and series" desc="Posters and details for movies and series. Anime works without it."><Toggle label="TMDB metadata" checked={on("enable_tmdb")} onChange={set("enable_tmdb")} /></Row>
         <Row title="Away detection" desc="Stops games and Discord uptime when you're idle. Keyboard, mouse and Xbox-style controller input all count as activity. Calls and music keep counting.">
           <Toggle label="Away detection" checked={on("afk_enabled")} onChange={set("afk_enabled")} /></Row>
         {on("afk_enabled") && (
@@ -131,41 +215,31 @@ export default function SettingsTab() {
             <select aria-label="Idle timeout" className="field w-auto" value={s.afk_timeout_minutes} onChange={(e) => saveSettings({ afk_timeout_minutes: e.target.value })}>
               <option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option></select></Row>
         )}
-      </Section>
 
-      <Section title="Startup, tray and appearance">
-        <Row title="Theme">
-          <Segmented label="Theme" value={(s.theme ?? "system") as "light" | "dark" | "system"} onChange={(v) => saveSettings({ theme: v })}
-            options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "System" }]} /></Row>
-        <Row title="Launch at Windows startup" desc="Rewind starts with Windows and keeps tracking from the tray."><Toggle label="Launch at Windows startup" checked={autostart} onChange={toggleAutostart} /></Row>
-        <Row indent dim={!autostart} title="Start minimized to system tray" desc={autostart ? "Clicking X minimizes Rewind instead of closing it completely. (Keeps tracking active)" : "Turn on Launch at Windows startup first."}>
-          <Toggle label="Start minimized to system tray" disabled={!autostart} checked={on("start_minimized_tray")} onChange={set("start_minimized_tray")} /></Row>
-      </Section>
-
-      <Section title="Device and connections" hint="Only features you've turned on appear here.">
-        <Row title="Device name" desc="Labels your sessions so data from several PCs can be merged.">
-          <div className="flex gap-2">
-            <input className="field w-56" aria-label="Device name" value={device} onChange={(e) => setDevice(e.target.value)} onKeyDown={(e) => e.key === "Enter" && device.trim() && saveSettings({ device_name: device.trim() })} />
-            <button className="btn-soft" disabled={!device.trim() || device.trim() === s.device_name} onClick={() => saveSettings({ device_name: device.trim() })}>Save</button>
-          </div></Row>
-
-        {on("enable_tmdb") && (
-          <ApiCard title="TMDB API key">
-            <SecretField label="API key or read access token" initial={s.tmdb_api_key ?? ""} placeholder="Paste your free TMDB key"
+        <div>
+          <Row title="TMDB movies and series" desc="Posters and details for movies and series. Anime works without it."><Toggle label="TMDB metadata" checked={on("enable_tmdb")} onChange={set("enable_tmdb")} /></Row>
+          <Reveal open={on("enable_tmdb")}>
+            <SecretField label="TMDB API key or read access token" initial={s.tmdb_api_key ?? ""} placeholder="Paste your free TMDB key"
               onSave={(v) => saveSettings({ tmdb_api_key: v })}
-              extra={(v) => <button className="btn-soft" onClick={async () => setTmdbMsg(await rpc("test_tmdb", { key: v }))}>Test connection</button>} />
+              extra={(v) => <button className="btn-soft whitespace-nowrap" onClick={async () => setTmdbMsg(await rpc("test_tmdb", { key: v }))}>Test connection</button>} />
             {tmdbMsg && <p className={`text-[13px] ${tmdbMsg.ok ? "text-good" : "text-bad"}`}>{tmdbMsg.message}</p>}
-            <p className="text-[13px] text-mute">Get a free key at themoviedb.org → Settings → API.</p>
-          </ApiCard>
-        )}
-        <ApiCard title="SteamGridDB">
-          <SecretField label="API key" initial={s.steamgriddb_api_key ?? ""} placeholder="Paste your free SteamGridDB key"
-            onSave={(v) => saveSettings({ steamgriddb_api_key: v })} />
-          <p className="text-[13px] text-mute">Get a free key at <a href="https://steamgriddb.com" target="_blank" rel="noopener">steamgriddb.com</a> → Register → API keys.</p>
-        </ApiCard>
-        {on("track_spotify") && (
-          <ApiCard title="Spotify">
-            <SecretField label="Client ID" initial={s.spotify_client_id ?? ""} onSave={(v) => saveSettings({ spotify_client_id: v })} />
+            <p className="text-[13px] text-mute">Get a free key at <CodeLink href="https://www.themoviedb.org">themoviedb.org</CodeLink> → Settings → API.</p>
+          </Reveal>
+        </div>
+
+        <div>
+          <Row title="SteamGridDB cover art" desc="Fetches cover art for your games. (A fallback if steam's game cover fails)"><Toggle label="SteamGridDB cover art" checked={steamGridOn} onChange={set("enable_steamgriddb")} /></Row>
+          <Reveal open={steamGridOn}>
+            <SecretField label="SteamGridDB API key" initial={s.steamgriddb_api_key ?? ""} placeholder="Paste your free SteamGridDB key"
+              onSave={(v) => saveSettings({ steamgriddb_api_key: v })} />
+            <p className="text-[13px] text-mute">Get a free key at <CodeLink href="https://steamgriddb.com">steamgriddb.com</CodeLink> → Register/Login → Preferences → API → Create API Key.</p>
+          </Reveal>
+        </div>
+
+        <div>
+          <Row title="Spotify history (Needs premium)" desc="Checks your recently played tracks every 30 minutes."><Toggle label="Spotify history" checked={on("track_spotify")} onChange={set("track_spotify")} /></Row>
+          <Reveal open={on("track_spotify")}>
+            <SecretField label="Spotify Client ID" initial={s.spotify_client_id ?? ""} onSave={(v) => saveSettings({ spotify_client_id: v })} />
             <div className="flex flex-wrap items-center gap-3">
               <button className="btn-primary" disabled={!s.spotify_client_id || spot?.connect_phase === "waiting"} onClick={connectSpotify}>
                 {spot?.connected ? "Reconnect Spotify" : "Connect Spotify account"}</button>
@@ -175,9 +249,18 @@ export default function SettingsTab() {
                 {spot?.connected ? "Connected" : "Not connected"}</span>
             </div>
             {spot?.connect_message && spot.connect_phase !== "connected" && <p className={`text-[13px] ${spot.connect_phase === "error" ? "text-bad" : "text-mute"}`}>{spot.connect_message}</p>}
-            <p className="text-[13px] text-mute">Get a client ID at <code className="rounded bg-raised px-1.5 py-0.5">https://developer.spotify.com/dashboard</code> → Create App, then set the redirect URI to <code className="rounded bg-raised px-1.5 py-0.5">{spot?.redirect_uri ?? "http://127.0.0.1:8898/callback"}</code></p>
-          </ApiCard>
-        )}
+            <p className="text-[13px] text-mute">Get a client ID at <CodeLink href="https://developer.spotify.com/dashboard">https://developer.spotify.com/dashboard</CodeLink> → Create App, set the name and description to anything, then set the redirect URI to <CopyText value={spot?.redirect_uri ?? "http://127.0.0.1:8898/callback"} /></p>
+          </Reveal>
+        </div>
+      </Section>
+
+      <Section title="Startup, tray and appearance">
+        <Row title="Theme">
+          <Segmented label="Theme" value={(s.theme ?? "system") as "light" | "dark" | "system"} onChange={(v) => saveSettings({ theme: v })}
+            options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "System" }]} /></Row>
+        <Row title="Launch at Windows startup" desc="Rewind starts with Windows and keeps tracking from the tray."><Toggle label="Launch at Windows startup" checked={autostart} onChange={toggleAutostart} /></Row>
+        <Row indent dim={!autostart} title="Start minimized to system tray" desc={autostart ? "Clicking X minimizes Rewind instead of closing it completely. (Keeps tracking active)" : "Turn on Launch at Windows startup first."}>
+          <Toggle label="Start minimized to system tray" disabled={!autostart} checked={on("start_minimized_tray")} onChange={set("start_minimized_tray")} /></Row>
       </Section>
 
       <Section title="Hidden games" hint="Everything Rewind has been told to ignore, kept out of the way.">
@@ -202,7 +285,13 @@ export default function SettingsTab() {
         <Row title="Import" desc="Pick a .db or .json file, then merge it into your data or replace your data with it."><button className="btn-soft" onClick={() => setImportOpen(true)}><Icon name="upload" size={16} />Import data…</button></Row>
         <Row title="Delete all data" desc="Permanently removes your watchlist, games, sessions and Spotify history from this PC."><button className="btn-danger" onClick={() => setDeleteOpen(true)}><Icon name="trash" size={16} />Delete data…</button></Row>
         <Row title="Games covers cache" desc="Clears the cached cover art; SteamGridDB re-fetches on next lookup">
-          <button className="btn-soft" onClick={() => rpc("reset_covers_cache").then(() => afterChange(""))}><Icon name="redo" size={16} />Reset covers</button>
+          <button className="btn-soft" onClick={() => rpc("reset_covers_cache").then(() => afterChange(""))}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 0 1 15.5-6.2L21 8" /><path d="M21 3v5h-5" />
+              <path d="M21 12a9 9 0 0 1-15.5 6.2L3 16" /><path d="M3 21v-5h5" />
+            </svg>
+            Reset covers
+          </button>
         </Row>
         {result && <p className="px-5 py-3 text-[13px] text-good" role="status">{result}</p>}
       </Section>

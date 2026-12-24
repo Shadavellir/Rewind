@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../lib/context";
 import { SessionRow } from "../lib/types";
 import { EmptyState, Icon, PageHeader, Select, SelectBox, useDebounced, ConfirmModal } from "../components/ui";
@@ -6,6 +6,9 @@ import { rpc } from "../lib/rpc";
 import { fmtDuration, fmtDateTime } from "../lib/format";
 import SessionEditorModal from "../components/SessionEditorModal";
 import SessionBulkModal from "../components/SessionBulkModal";
+
+const PAGE_SIZE = 50;
+let savedPage = 1; // survives switching tabs
 
 export default function SessionsLogTab() {
   const { toast } = useApp();
@@ -22,6 +25,39 @@ export default function SessionsLogTab() {
   const [confirm, setConfirm] = useState<{ title: string; message: string; onConfirm: () => void } | null>(null);
   const [knownGames, setKnownGames] = useState<{ exe_name: string; display_name: string }[]>([]);
   const dq = useDebounced(q, 120);
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [page, setPage] = useState(savedPage);
+  const [jump, setJump] = useState(String(savedPage));
+
+  // ── Pagination ───────────────────────────────────────────────────
+  const filtersActive = !!q || kind !== "all" || month !== "";
+  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const safePage = loaded ? Math.min(page, totalPages) : page;
+  const start = (safePage - 1) * PAGE_SIZE;
+  const pageItems = items.slice(start, start + PAGE_SIZE);
+
+  // Step back if the last page empties
+  useEffect(() => {
+    if (loaded && page > totalPages) setPage(totalPages);
+  }, [loaded, page, totalPages]);
+
+  // Filters reset when the tab is left, so only an unfiltered page is worth keeping
+  useEffect(() => { savedPage = filtersActive ? 1 : page; }, [page, filtersActive]);
+  useEffect(() => { setJump(String(safePage)); }, [safePage]);
+
+  const goTo = (n: number) => {
+    const next = Math.min(totalPages, Math.max(1, n));
+    setJump(String(next));
+    if (next === safePage) return;
+    setPage(next);
+    rootRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const submitJump = () => {
+    const n = parseInt(jump, 10);
+    if (Number.isNaN(n)) setJump(String(safePage));
+    else goTo(n);
+  };
 
   const load = useCallback(() => {
     return Promise.all([
@@ -52,6 +88,8 @@ export default function SessionsLogTab() {
 
   // Running sessions can't be modified, so they're excluded from selection entirely.
   const selectable = items.filter((i) => !i.active);
+  const pageSelectable = pageItems.filter((i) => !i.active);
+  const pageAllSelected = pageSelectable.length > 0 && pageSelectable.every((i) => selected.has(i.session_id));
 
   const toggle = (id: string) => {
     const s = items.find((i) => i.session_id === id);
@@ -65,10 +103,18 @@ export default function SessionsLogTab() {
     setSelected(next);
   };
 
-  const selectAll = () => {
-    if (selectable.length > 0 && selected.size === selectable.length) setSelected(new Set());
-    else setSelected(new Set(selectable.map((i) => i.session_id)));
+  // Header checkbox: only the rows on this page
+  const togglePage = () => {
+    const next = new Set(selected);
+    for (const i of pageSelectable) {
+      if (pageAllSelected) next.delete(i.session_id);
+      else next.add(i.session_id);
+    }
+    setSelected(next);
   };
+
+  // Toolbar button: every matching session, on all pages
+  const selectAll = () => setSelected(new Set(selectable.map((i) => i.session_id)));
 
   const exitSelect = () => {
     setSelectMode(false);
@@ -112,7 +158,7 @@ export default function SessionsLogTab() {
   };
 
   return (
-    <div>
+    <div ref={rootRef}>
       <PageHeader title="Sessions Log">
         <button className={selectMode ? "btn-soft !bg-brand/15 !text-brand" : "btn-soft"} aria-pressed={selectMode}
           onClick={() => (selectMode ? exitSelect() : setSelectMode(true))}>
@@ -126,14 +172,14 @@ export default function SessionsLogTab() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative w-64">
           <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mute" />
-          <input className="field pl-10" placeholder="Search by game, call or device" aria-label="Search sessions" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="field pl-10" placeholder="Search by game, call or device" aria-label="Search sessions" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         </div>
-        <Select label="Type" value={kind} onChange={setKind}>
+        <Select label="Type" value={kind} onChange={(v: string) => { setKind(v); setPage(1); }}>
           <option value="all">Games and Discord</option>
           <option value="game">Games only</option>
           <option value="discord">Discord only</option>
         </Select>
-        <Select label="Month" value={month} onChange={setMonth}>
+        <Select label="Month" value={month} onChange={(v: string) => { setMonth(v); setPage(1); }}>
           <option value="">Any month</option>
           {[...Array(12).keys()].map((i) => {
             const m = String(i + 1).padStart(2, "0");
@@ -155,7 +201,7 @@ export default function SessionsLogTab() {
                 <tr>
                   {selectMode && (
                     <th className="w-10 px-2 py-2">
-                      <SelectBox checked={selectable.length > 0 && selected.size === selectable.length} onChange={selectAll} label="Select all sessions" />
+                      <SelectBox checked={pageAllSelected} onChange={togglePage} label="Select all sessions on this page" />
                     </th>
                   )}
                   <th className="text-left py-2 pl-3 font-medium" title="Started">Started</th>
@@ -166,12 +212,12 @@ export default function SessionsLogTab() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((s) => {
+                {pageItems.map((s) => {
                   const isSel = selected.has(s.session_id);
                   return (
                     <tr key={s.session_id} onClick={() => selectMode && toggle(s.session_id)} className={`border-b border-line transition-colors last:border-b-0 hover:bg-raised/40 ${selectMode ? "cursor-pointer" : ""} ${isSel ? "bg-brand/10" : ""}`}>
                       {selectMode && (
-                        <td className="px-2 py-2">
+                        <td className="px-2 py-2" onClick={(e) => e.stopPropagation()}>
                           <SelectBox checked={isSel} onChange={() => toggle(s.session_id)} disabled={s.active} label={s.active ? `${s.title} is running and can't be selected` : `Select session ${s.title}`} />
                         </td>
                       )}
@@ -204,6 +250,30 @@ export default function SessionsLogTab() {
             </table>
           </div>
         </div>
+      )}
+
+      {/* ── Pagination bar ───────────────────────────────────────── */}
+      {items.length > 0 && (
+        <nav className="flex flex-col items-center gap-2 py-4" aria-label="Sessions pages">
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1">
+              <button className="btn-ghost px-3 py-1.5 disabled:opacity-40" aria-label="First page" disabled={safePage === 1} onClick={() => goTo(1)}>«</button>
+              <button className="btn-ghost px-3 py-1.5 disabled:opacity-40" aria-label="Previous page" disabled={safePage === 1} onClick={() => goTo(safePage - 1)}>‹</button>
+              <input className="field w-14 px-2 py-1.5 text-center text-[13px]" aria-label="Go to page" inputMode="numeric" value={jump}
+                onChange={(e) => setJump(e.target.value.replace(/\D/g, ""))}
+                onKeyDown={(e) => { if (e.key === "Enter") submitJump(); }}
+                onBlur={submitJump} />
+              <span className="mr-1 text-[13px] text-mute">/ {totalPages}</span>
+              <button className="btn-ghost px-3 py-1.5 disabled:opacity-40" aria-label="Next page" disabled={safePage === totalPages} onClick={() => goTo(safePage + 1)}>›</button>
+              <button className="btn-ghost px-3 py-1.5 disabled:opacity-40" aria-label="Last page" disabled={safePage === totalPages} onClick={() => goTo(totalPages)}>»</button>
+            </div>
+          )}
+          <div className="text-[13px] text-mute">
+            {totalPages > 1
+              ? `${start + 1}–${start + pageItems.length} of ${items.length} sessions`
+              : `${items.length} session${items.length === 1 ? "" : "s"}`}
+          </div>
+        </nav>
       )}
 
       {selectMode && (

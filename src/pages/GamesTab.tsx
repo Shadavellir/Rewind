@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { isTauri, rpc } from "../lib/rpc";
 import { useApp } from "../lib/context";
 import { useDragReorder } from "../lib/useDragReorder";
+import { useRowPagination } from "../lib/useRowPagination";
 import { fmtDate, fmtDuration, fmtHours } from "../lib/format";
 import type { GameRow, PendingGame } from "../lib/types";
 import { EmptyState, GameCover, Icon, Modal, PageHeader, SelectBox, SortMenu, useDebounced, type SortOption } from "../components/ui";
@@ -22,6 +23,7 @@ const SORT_OPTIONS: SortOption<Sort>[] = [
 ];
 const SORT_KEY = "rewind-games-sort";
 const REVERSE_KEY = "rewind-games-reversed";
+const ROWS_PER_PAGE = 5;
 const loadSort = (): Sort => {
   try { const v = localStorage.getItem(SORT_KEY); return SORT_OPTIONS.some((o) => o.value === v) ? (v as Sort) : "playtime"; } catch { return "playtime"; }
 };
@@ -215,8 +217,16 @@ export default function GamesTab() {
   });
   const ghostGame = drag.dragId ? res.items.find((g) => g.exe_name === drag.dragId) : null;
 
+  const pager = useRowPagination({
+    count: drag.shown.length,
+    rows: ROWS_PER_PAGE,
+    resetKey: JSON.stringify([q, sort, reversed]),
+    filtered: !!q,
+    storeKey: "games",
+  });
+
   return (
-    <div>
+    <div ref={pager.rootRef}>
       <PageHeader title="Games" />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <input className="field w-60" placeholder="Search games" aria-label="Search games" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -273,8 +283,8 @@ export default function GamesTab() {
       {loaded && res.items.length === 0 ? (
         <EmptyState title="No games here yet" hint="Rewind finds games on its own. Launch one and it will show up within about 15 seconds. Games installed under Steam, Epic, GOG and similar folders are recognised automatically; for any other game, Rewind will ask you to track it once." />
       ) : (
-        <div className={`grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4 pb-6 ${canReorder ? "select-none" : ""}`}>
-          {drag.shown.map((g) => (
+        <div ref={pager.setGridEl} className={`grid grid-cols-[repeat(auto-fill,minmax(320px,1fr))] gap-4 pb-6 ${canReorder ? "select-none" : ""}`}>
+          {drag.shown.slice(pager.start, pager.end).map((g) => (
             <article key={g.exe_name} {...drag.cardProps(g.exe_name)}
               style={canReorder ? { touchAction: "none" } : undefined}
               className={`group panel relative flex flex-col overflow-hidden transition duration-200 ${g.is_ignored ? "opacity-60" : ""} ${
@@ -320,6 +330,8 @@ export default function GamesTab() {
           ))}
         </div>
       )}
+
+      {pager.bar}
 
       {drag.ghost && ghostGame && createPortal(
         <div className="pointer-events-none fixed z-50 w-[190px] -rotate-2 overflow-hidden rounded-xl border-2 border-brand bg-surface shadow-2xl"

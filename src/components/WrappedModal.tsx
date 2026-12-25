@@ -3,7 +3,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { isTauri, rpc } from "../lib/rpc";
 import { useApp } from "../lib/context";
 import type { WrappedStats } from "../lib/types";
-import { canvasToBase64, drawWrapped } from "../lib/wrapped";
+import { canvasToBase64, drawWrapped, type CardTheme } from "../lib/wrapped";
 import { Icon, Modal, Segmented } from "./ui";
 
 /** Monthly / yearly recap as a shareable PNG. */
@@ -15,6 +15,9 @@ export default function WrappedModal({ onClose }: { onClose: () => void }) {
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [stats, setStats] = useState<WrappedStats | null>(null);
   const [saving, setSaving] = useState(false);
+  // Starts on the app's current theme (App.tsx puts "dark" on <html>). Only affects the card.
+  const [cardTheme, setCardTheme] = useState<CardTheme>(() =>
+    document.documentElement.classList.contains("dark") ? "dark" : "light");
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -26,8 +29,8 @@ export default function WrappedModal({ onClose }: { onClose: () => void }) {
   }, [mode, year, month, toast]);
 
   useEffect(() => {
-    if (stats && canvas.current) void drawWrapped(canvas.current, stats);
-  }, [stats]);
+    if (stats && canvas.current) void drawWrapped(canvas.current, stats, cardTheme);
+  }, [stats, cardTheme]);
 
   const atPresent = mode === "year" ? year >= now.getFullYear() : year > now.getFullYear() || (year === now.getFullYear() && month >= now.getMonth() + 1);
   const step = (d: -1 | 1) => {
@@ -41,7 +44,7 @@ export default function WrappedModal({ onClose }: { onClose: () => void }) {
     if (!canvas.current || !stats) return;
     setSaving(true);
     try {
-      const name = `rewind-wrapped-${stats.label.toLowerCase().replace(/\s+/g, "-")}.png`;
+      const name = `rewind-wrapped-${stats.label.toLowerCase().replace(/\s+/g, "-")}-${cardTheme}.png`;
       const data = await canvasToBase64(canvas.current);
       if (isTauri()) {
         const path = await save({ defaultPath: name, filters: [{ name: "PNG image", extensions: ["png"] }] });
@@ -73,6 +76,11 @@ export default function WrappedModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
         <canvas ref={canvas} aria-label="Your Rewind Wrapped card" className="mx-auto w-full max-w-[400px] rounded-xl border border-line" style={{ aspectRatio: "4 / 5" }} />
+        <div className="flex items-center justify-center gap-2">
+          <span className="text-[13px] text-mute">Card theme</span>
+          <Segmented label="Card theme" value={cardTheme} onChange={setCardTheme}
+            options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
+        </div>
         <p className="text-center text-[13px] text-mute">
           Finished titles are counted by when you last changed them, so they're approximate. Games, calls and music come straight from your logs.
         </p>

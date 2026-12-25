@@ -3,14 +3,28 @@ import type { WrappedStats } from "./types";
 export const CARD_W = 1080;
 export const CARD_H = 1350;
 
-// The card is always dark, whatever theme the app uses, so a shared image looks the same everywhere.
-const C = {
-  bg0: "#111113", bg1: "#1E1E21", surface: "#161618", line: "#343439",
-  ink: "#F4F4F5", mute: "#A1A1AA", brand: "#F4F4F5", game: "#D4D4D8", call: "#A1A1AA", music: "#71717A",
+export type CardTheme = "light" | "dark";
+
+const PALETTES = {
+  dark: {
+    bg0: "#111113", bg1: "#1E1E21", surface: "#161618", line: "#343439",
+    ink: "#F4F4F5", mute: "#A1A1AA", faint: "rgba(161,161,170,0.6)", star: "#71717A",
+    brand: "#F4F4F5", onBrand: "#111113", game: "#D4D4D8", call: "#A1A1AA", music: "#71717A",
+    glowA: "rgba(244,244,245,0.10)", glowB: "rgba(161,161,170,0.10)",
+  },
+  light: {
+    bg0: "#FAFAFA", bg1: "#EFEFF1", surface: "#FFFFFF", line: "#E0E0E4",
+    ink: "#18181B", mute: "#5F5F68", faint: "rgba(95,95,104,0.75)", star: "#71717A",
+    brand: "#18181B", onBrand: "#FFFFFF", game: "#3F3F46", call: "#71717A", music: "#A1A1AA",
+    glowA: "rgba(24,24,27,0.05)", glowB: "rgba(113,113,122,0.08)",
+  },
 };
+
 const DISPLAY = '"Bricolage Grotesque Variable", "Segoe UI", sans-serif';
 const BODY = '"Figtree Variable", "Segoe UI", system-ui, sans-serif';
-const TYPE_COLOR: Record<string, string> = { anime: C.brand, movie: C.music, series: C.call };
+
+// Same shape as PATHS.rewind in components/ui.tsx (24 x 24 grid). Keep the two in step.
+const REWIND_PATH = "M11 6 4 12l7 6zM20 6l-7 6 7 6z";
 
 const hours = (secs: number) => {
   const h = secs / 3600;
@@ -26,6 +40,24 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
+}
+
+/** The app logo: a flat rounded tile with the outlined rewind icon centred on it. */
+function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, tile: string, stroke: string) {
+  ctx.fillStyle = tile;
+  roundRect(ctx, x, y, size, size, size * 0.24);
+  ctx.fill();
+
+  const icon = size * 0.66; // width of the 24-unit icon grid inside the tile
+  ctx.save();
+  ctx.translate(x + (size - icon) / 2, y + (size - icon) / 2);
+  ctx.scale(icon / 24, icon / 24);
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.stroke(new Path2D(REWIND_PATH));
+  ctx.restore();
 }
 
 /** Shrinks the font until the text fits; falls back to an ellipsis. */
@@ -51,12 +83,14 @@ async function loadFonts() {
   } catch { /* fall back to system fonts */ }
 }
 
-export async function drawWrapped(canvas: HTMLCanvasElement, s: WrappedStats): Promise<void> {
+export async function drawWrapped(canvas: HTMLCanvasElement, s: WrappedStats, theme: CardTheme): Promise<void> {
   await loadFonts();
   canvas.width = CARD_W;
   canvas.height = CARD_H;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  const C = PALETTES[theme];
+  const typeColor: Record<string, string> = { anime: C.brand, movie: C.music, series: C.call };
   const W = CARD_W, H = CARD_H, PAD = 64;
 
   // background + soft glows
@@ -68,15 +102,11 @@ export async function drawWrapped(canvas: HTMLCanvasElement, s: WrappedStats): P
     g.addColorStop(0, color); g.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   };
-  glow(W - 40, 80, 560, "rgba(244,244,245,0.10)");
-  glow(40, H - 60, 620, "rgba(161,161,170,0.10)");
+  glow(W - 40, 80, 560, C.glowA);
+  glow(40, H - 60, 620, C.glowB);
 
   // header: logo + wordmark + period
-  const tile = ctx.createLinearGradient(PAD, 64, PAD + 72, 136);
-  tile.addColorStop(0, "#F4F4F5"); tile.addColorStop(0.55, "#A1A1AA"); tile.addColorStop(1, "#71717A");
-  ctx.fillStyle = tile; roundRect(ctx, PAD, 64, 72, 72, 18); ctx.fill();
-  ctx.fillStyle = "#111113";
-  for (const cx of [86, 112]) { ctx.beginPath(); ctx.moveTo(cx, 100); ctx.lineTo(cx + 22, 84); ctx.lineTo(cx + 22, 116); ctx.closePath(); ctx.fill(); }
+  drawLogo(ctx, PAD, 64, 72, C.brand, C.onBrand);
   ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
   ctx.fillStyle = C.ink; ctx.font = `700 46px ${DISPLAY}`; ctx.fillText("Rewind", PAD + 92, 115);
   ctx.textAlign = "right"; ctx.fillStyle = C.mute; ctx.font = `600 34px ${BODY}`; ctx.fillText(s.label, W - PAD, 113);
@@ -124,17 +154,17 @@ export async function drawWrapped(canvas: HTMLCanvasElement, s: WrappedStats): P
   }
   titles.forEach((t) => {
     y += 40;
-    ctx.fillStyle = TYPE_COLOR[t.media_type] ?? C.mute; ctx.beginPath(); ctx.arc(PAD + 9, y - 9, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = typeColor[t.media_type] ?? C.mute; ctx.beginPath(); ctx.arc(PAD + 9, y - 9, 8, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = C.ink; ctx.textAlign = "left";
     ctx.fillText(fit(ctx, t.title, W - PAD * 2 - 150, 600, BODY, 30, 22), PAD + 32, y);
-    if (t.rating != null) { ctx.textAlign = "right"; ctx.fillStyle = C.music; ctx.font = `700 28px ${BODY}`; ctx.fillText(`★ ${t.rating}`, W - PAD, y); ctx.textAlign = "left"; }
+    if (t.rating != null) { ctx.textAlign = "right"; ctx.fillStyle = C.star; ctx.font = `700 28px ${BODY}`; ctx.fillText(`★ ${t.rating}`, W - PAD, y); ctx.textAlign = "left"; }
   });
 
   // footer
   ctx.textAlign = "center";
   ctx.fillStyle = C.mute; ctx.font = `500 26px ${BODY}`;
   ctx.fillText(`${hours(s.games.total_seconds)} h gaming  ·  ${hours(s.music.ms / 1000)} h listening  ·  ${s.music.plays.toLocaleString()} plays`, W / 2, H - 66);
-  ctx.fillStyle = "rgba(161,161,170,0.6)"; ctx.font = `600 22px ${BODY}`;
+  ctx.fillStyle = C.faint; ctx.font = `600 22px ${BODY}`;
   ctx.fillText("Made with Rewind", W / 2, H - 32);
   ctx.textAlign = "left";
 }

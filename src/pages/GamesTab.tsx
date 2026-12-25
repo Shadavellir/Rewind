@@ -235,14 +235,6 @@ export default function GamesTab() {
         </div>
       </div>
 
-
-
-      {sort === "manual" && (
-        <p className="mb-3 text-[13px] text-mute" role="status">
-          {dq ? "Clear the search to drag games into your own order." : "Drag cards to arrange your games. Your order is saved automatically, and newly found games join at the top."}
-        </p>
-      )}
-
       {pending && pending.length > 0 && (
         <section className="mb-5">
           <div className="mb-2 flex items-baseline justify-between gap-3">
